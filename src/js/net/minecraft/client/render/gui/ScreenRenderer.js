@@ -27,9 +27,10 @@ export default class ScreenRenderer {
 
         this.stack2d.save();
 
-        // Draw world to canvas
+        // The world canvas is composited by the browser behind this canvas,
+        // so only the GUI layer has to be cleared here
         if (this.minecraft.isInGame()) {
-            this.stack2d.drawImage(this.window.canvasWorld, 0, 0, this.window.width * scale, this.window.height * scale);
+            this.stack2d.clearRect(0, 0, this.window.canvas.width, this.window.canvas.height);
         } else {
             this.reset();
         }
@@ -51,13 +52,6 @@ export default class ScreenRenderer {
             console.error(e);
             console.log(e.stack);
         }
-
-        // Scale GUI back
-        let actualScale = this.window.scaleFactor;
-        this.stack2d.scale(1 / actualScale, 1 / actualScale, 1 / actualScale);
-
-        // Render items
-        this.stack2d.drawImage(this.window.canvasItems, 0, 0);
 
         this.stack2d.restore();
     }

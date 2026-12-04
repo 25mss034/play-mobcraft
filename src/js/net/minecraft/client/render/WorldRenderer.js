@@ -24,6 +24,11 @@ export default class WorldRenderer {
         this.textureTerrain.magFilter = THREE.NearestFilter;
         this.textureTerrain.minFilter = THREE.NearestFilter;
 
+        // Load item texture
+        this.textureItems = minecraft.getThreeTexture('gui/items.png');
+        this.textureItems.magFilter = THREE.NearestFilter;
+        this.textureItems.minFilter = THREE.NearestFilter;
+
         // Load sun texture
         this.textureSun = minecraft.getThreeTexture('terrain/sun.png');
         this.textureSun.magFilter = THREE.NearestFilter;
@@ -71,6 +76,17 @@ export default class WorldRenderer {
         this.scene = new THREE.Scene();
         this.scene.matrixAutoUpdate = false;
 
+        // Reused render objects to avoid per frame allocations
+        this.reusableMatrix = new THREE.Matrix4();
+        this.fogColor = new THREE.Color();
+        this.fog = new THREE.Fog(0x000000, 0.0025, 100);
+        this.scene.fog = this.fog;
+
+        // Cached state for the chunk render order
+        this.lastSortChunkX = null;
+        this.lastSortChunkZ = null;
+        this.lastSortChunkCount = -1;
+
         // Create overlay for first person model rendering
         this.overlay = new THREE.Scene();
         this.overlay.matrixAutoUpdate = false;
@@ -79,7 +95,8 @@ export default class WorldRenderer {
         this.webRenderer = new THREE.WebGLRenderer({
             canvas: this.window.canvasWorld,
             antialias: false,
-            alpha: true
+            alpha: true,
+            powerPreference: "high-performance"
         });
 
         // Settings
@@ -283,7 +300,7 @@ export default class WorldRenderer {
         this.camera.updateProjectionMatrix();
 
         // Update frustum
-        this.frustum.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
+        this.frustum.setFromProjectionMatrix(this.reusableMatrix.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
 
         // Setup fog
         this.setupFog(x, z, player.isHeadInWater(), partialTicks);
@@ -492,10 +509,13 @@ export default class WorldRenderer {
     }
 
     setupFog(x, z, inWater, partialTicks) {
+        let fog = this.fog;
+        let fogColor = this.fogColor;
+
         if (inWater) {
-            let color = new THREE.Color(0.2, 0.2, 0.4);
-            this.background.background = color;
-            this.scene.fog = new THREE.Fog(color, 0.0025, 5);
+            fogColor.setRGB(0.2, 0.2, 0.4);
+            fog.near = 0.0025;
+            fog.far = 5;
         } else {
             let world = this.minecraft.world;
 
@@ -505,21 +525,20 @@ export default class WorldRenderer {
             let angle = world.getCelestialAngle(partialTicks);
 
             let skyColor = world.getSkyColor(x, z, partialTicks);
-            let fogColor = world.getFogColor(partialTicks);
+            let worldFogColor = world.getFogColor(partialTicks);
             let sunsetColor = world.getSunriseSunsetColor(partialTicks);
 
             let starBrightness = world.getStarBrightness(partialTicks);
             let brightness = this.prevFogBrightness + (this.fogBrightness - this.prevFogBrightness) * partialTicks;
 
-            let red = (fogColor.x + (skyColor.x - fogColor.x) * viewFactor) * brightness;
-            let green = (fogColor.y + (skyColor.y - fogColor.y) * viewFactor) * brightness;
-            let blue = (fogColor.z + (skyColor.z - fogColor.z) * viewFactor) * brightness;
+            let red = (worldFogColor.x + (skyColor.x - worldFogColor.x) * viewFactor) * brightness;
+            let green = (worldFogColor.y + (skyColor.y - worldFogColor.y) * viewFactor) * brightness;
+            let blue = (worldFogColor.z + (skyColor.z - worldFogColor.z) * viewFactor) * brightness;
 
-            // Update background color
-            this.background.background = new THREE.Color(red, green, blue);
-
-            // Update fog color
-            this.scene.fog = new THREE.Fog(new THREE.Color(red, green, blue), 0.0025, viewDistance * 2);
+            // Update background and fog color
+            fogColor.setRGB(red, green, blue);
+            fog.near = 0.0025;
+            fog.far = viewDistance * 2;
 
             let skyMesh = this.listSky.children[0];
             let voidMesh = this.listVoid.children[0];
@@ -527,30 +546,33 @@ export default class WorldRenderer {
             let sunsetMesh = this.listSunset.children[0];
 
             // Update sky and void color
-            skyMesh.material.color.set(new THREE.Color(skyColor.x, skyColor.y, skyColor.z));
-            voidMesh.material.color.set(new THREE.Color(
+            skyMesh.material.color.setRGB(skyColor.x, skyColor.y, skyColor.z);
+            voidMesh.material.color.setRGB(
                 skyColor.x * 0.2 + 0.04,
                 skyColor.y * 0.2 + 0.04,
                 skyColor.z * 0.6 + 0.1
-            ));
+            );
 
             // Update star brightness
             if (starBrightness > 0) {
                 starsMesh.material.opacity = starBrightness;
-                starsMesh.material.color.set(new THREE.Color(starBrightness, starBrightness, starBrightness));
+                starsMesh.material.color.setRGB(starBrightness, starBrightness, starBrightness);
             }
             this.listStars.visible = starBrightness > 0;
 
             // Update sunset
             if (sunsetColor !== null) {
                 sunsetMesh.material.opacity = sunsetColor.w;
-                sunsetMesh.material.color.set(new THREE.Color(sunsetColor.x, sunsetColor.y, sunsetColor.z));
+                sunsetMesh.material.color.setRGB(sunsetColor.x, sunsetColor.y, sunsetColor.z);
                 sunsetMesh.rotation.x = MathHelper.toRadians(angle <= 0.5 ? 90 : 135);
             }
             sunsetMesh.visible = sunsetColor !== null;
         }
 
-        this.background.fog = this.scene.fog;
+        // Apply the color computed above to the fog and the background
+        fog.color.copy(fogColor);
+        this.background.background = fogColor;
+        this.background.fog = fog;
     }
 
     renderChunks(cameraChunkX, cameraChunkZ) {
@@ -576,9 +598,6 @@ export default class WorldRenderer {
                     if (this.frustum.intersectsBox(chunkSection.boundingBox) && !chunkSection.isEmpty()) {
                         // Make section visible
                         chunkSection.group.visible = true;
-
-                        // Render chunk section
-                        chunkSection.render();
 
                         // Queue for rebuild
                         if (chunkSection.isModified && !this.chunkSectionUpdateQueue.includes(chunkSection)) {
@@ -607,17 +626,28 @@ export default class WorldRenderer {
 
         // Sort update queue, chunk sections that are closer to the camera get a higher priority
         this.chunkSectionUpdateQueue.sort((section1, section2) => {
-            let distance1 = Math.floor(Math.pow(section1.x - cameraChunkX, 2) + Math.pow(section1.z - cameraChunkZ, 2));
-            let distance2 = Math.floor(Math.pow(section2.x - cameraChunkX, 2) + Math.pow(section2.z - cameraChunkZ, 2));
-            return distance1 - distance2;
+            let offsetAX = section1.x - cameraChunkX;
+            let offsetAZ = section1.z - cameraChunkZ;
+            let offsetBX = section2.x - cameraChunkX;
+            let offsetBZ = section2.z - cameraChunkZ;
+            return Math.floor(offsetAX * offsetAX + offsetAZ * offsetAZ) - Math.floor(offsetBX * offsetBX + offsetBZ * offsetBZ);
         });
 
-        // Update render order of chunks
-        world.group.children.sort((a, b) => {
-            let distance1 = Math.floor(Math.pow(a.chunkX - cameraChunkX, 2) + Math.pow(a.chunkZ - cameraChunkZ, 2));
-            let distance2 = Math.floor(Math.pow(b.chunkX - cameraChunkX, 2) + Math.pow(b.chunkZ - cameraChunkZ, 2));
-            return distance2 - distance1;
-        });
+        // Update render order of chunks, only when the camera chunk or the chunk amount changed
+        let chunkAmount = world.group.children.length;
+        if (this.lastSortChunkX !== cameraChunkX || this.lastSortChunkZ !== cameraChunkZ || this.lastSortChunkCount !== chunkAmount) {
+            this.lastSortChunkX = cameraChunkX;
+            this.lastSortChunkZ = cameraChunkZ;
+            this.lastSortChunkCount = chunkAmount;
+
+            world.group.children.sort((a, b) => {
+                let offsetAX = a.chunkX - cameraChunkX;
+                let offsetAZ = a.chunkZ - cameraChunkZ;
+                let offsetBX = b.chunkX - cameraChunkX;
+                let offsetBZ = b.chunkZ - cameraChunkZ;
+                return Math.floor(offsetBX * offsetBX + offsetBZ * offsetBZ) - Math.floor(offsetAX * offsetAX + offsetAZ * offsetAZ);
+            });
+        }
 
         // Flush by rebuilding 8 chunk sections
         if (this.flushRebuild) {

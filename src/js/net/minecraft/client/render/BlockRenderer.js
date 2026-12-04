@@ -10,6 +10,10 @@ export default class BlockRenderer {
         this.worldRenderer = worldRenderer;
         this.tessellator = new Tessellator();
         this.tessellator.bindTexture(worldRenderer.textureTerrain);
+
+        // Items have their own sprite sheet and material
+        this.itemTessellator = new Tessellator();
+        this.itemTessellator.bindTexture(worldRenderer.textureItems);
     }
 
     renderBlock(world, block, ambientOcclusion, x, y, z) {
@@ -278,6 +282,81 @@ export default class BlockRenderer {
             this.addBlockCorner(world, face, ambientOcclusion, chunkX, chunkY, chunkZ, maxX + distortX, minY, minZ + distortZ, minU, maxV);
             this.addBlockCorner(world, face, ambientOcclusion, chunkX, chunkY, chunkZ, maxX + distortX, minY, maxZ + distortZ, maxU, maxV);
         }
+    }
+
+    addItemQuad(item, flipped) {
+        // UV mapping of the item sprite inside the sheet
+        let textureIndex = item.getTextureSlot();
+        let minU = (textureIndex % 16) / 16.0;
+        let maxU = minU + (16 / 256);
+        let minV = Math.floor(textureIndex / 16) / 16.0;
+        let maxV = minV + (16 / 256);
+
+        // Flip V
+        minV = 1 - minV;
+        maxV = 1 - maxV;
+
+        // Both sides are added so the flat item is visible from either side
+        if (!flipped) {
+            this.itemTessellator.addVertexWithUV(-0.5, 0.5, 0, minU, minV);
+            this.itemTessellator.addVertexWithUV(0.5, 0.5, 0, maxU, minV);
+            this.itemTessellator.addVertexWithUV(0.5, -0.5, 0, maxU, maxV);
+            this.itemTessellator.addVertexWithUV(-0.5, -0.5, 0, minU, maxV);
+        } else {
+            this.itemTessellator.addVertexWithUV(-0.5, -0.5, 0, minU, maxV);
+            this.itemTessellator.addVertexWithUV(0.5, -0.5, 0, maxU, maxV);
+            this.itemTessellator.addVertexWithUV(0.5, 0.5, 0, maxU, minV);
+            this.itemTessellator.addVertexWithUV(-0.5, 0.5, 0, minU, minV);
+        }
+    }
+
+    renderItemInFirstPerson(group, item, brightness) {
+        this.itemTessellator.startDrawing();
+        this.itemTessellator.setColor(1, 1, 1);
+
+        this.addItemQuad(item, false);
+        this.addItemQuad(item, true);
+
+        // Change brightness
+        this.itemTessellator.transformBrightness(brightness);
+
+        // Create mesh
+        let mesh = this.itemTessellator.draw(group);
+        mesh.geometry.center();
+
+        // Scale like the block held in the first person hand
+        mesh.scale.set(16, 16, 16);
+
+        // Face the camera and tilt the item like it is held in the hand
+        mesh.rotation.y = -Math.PI / 4 + 0.35;
+        mesh.rotation.z = -0.25;
+        mesh.position.y = 6;
+    }
+
+    renderItemInHandThirdPerson(group, item, brightness) {
+        this.itemTessellator.startDrawing();
+        this.itemTessellator.setColor(1, 1, 1);
+
+        this.addItemQuad(item, false);
+        this.addItemQuad(item, true);
+
+        // Change brightness
+        this.itemTessellator.transformBrightness(brightness);
+
+        // Create mesh
+        let mesh = this.itemTessellator.draw(group);
+        mesh.geometry.center();
+
+        // Relative position
+        mesh.position.x = 0;
+        mesh.position.y = 9;
+        mesh.position.z = -5;
+
+        // Rotation
+        mesh.rotation.y = Math.PI / 4;
+
+        // Scale
+        mesh.scale.set(6, 6, 6);
     }
 
     renderBlockInHandThirdPerson(group, block, brightness) {

@@ -1,5 +1,6 @@
 import Gui from "../Gui.js";
 import Block from "../../world/block/Block.js";
+import Item from "../../item/Item.js";
 import ChatOverlay from "./ChatOverlay.js";
 import Minecraft from "../../Minecraft.js";
 import EnumBlockFace from "../../../util/EnumBlockFace.js";
@@ -23,6 +24,11 @@ export default class IngameOverlay extends Gui {
         this.textureHotbar = minecraft.resources["gui/gui.png"];
 
         this.ticksRendered = 0;
+
+        // Cached debug lines
+        this.debugLeftLines = null;
+        this.debugRightLines = null;
+        this.debugVisible = false;
     }
 
     render(stack, mouseX, mouseY, partialTicks) {
@@ -34,13 +40,7 @@ export default class IngameOverlay extends Gui {
         // Render hotbar
         this.renderHotbar(stack, this.window.width / 2 - 91, this.window.height - 22);
 
-        // Render chat canvas
-        stack.drawImage(this.window.canvasChat, 0, 0);
 
-        // Render debug canvas on stack
-        if (this.minecraft.settings.debugOverlay) {
-            stack.drawImage(this.window.canvasDebug, 0, 0);
-        }
 
         // Render player list
         if (Keyboard.isKeyDown(this.minecraft.settings.keyPlayerList) && !this.minecraft.isSingleplayer()) {
@@ -51,24 +51,25 @@ export default class IngameOverlay extends Gui {
     onTick() {
         this.chatOverlay.onTick();
 
-        // Render debug overlay on tick
+        // Render the debug overlay on its own canvas a few times per second
         if (this.minecraft.settings.debugOverlay) {
-            let stack = this.window.canvasDebug.getContext('2d');
+            if (this.ticksRendered % 5 === 0) {
+                let canvas = this.window.canvasDebug;
+                let stack = canvas.getContext('2d');
 
-            // Render debug overlay each tick if the player is moving
-            if (this.ticksRendered % 10 === 0) {
-                // Clear debug canvas
-                stack.clearRect(0, 0, this.window.width, this.window.height);
-
-                // Render debug information
-                this.renderLeftDebugOverlay(stack);
-                this.renderRightDebugOverlay(stack);
-            } else if (this.minecraft.player.isMoving()) {
-                // Render debug information
-                this.renderLeftDebugOverlay(stack, [5, 6, 7, 8]);
+                stack.clearRect(0, 0, canvas.width, canvas.height);
+                this.drawDebugOverlay(stack);
             }
 
+            this.window.canvasDebug.style.display = 'block';
+            this.debugVisible = true;
             this.ticksRendered++;
+        } else if (this.debugVisible) {
+            // Clear and hide the debug canvas once the overlay gets disabled
+            let canvas = this.window.canvasDebug;
+            canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
+            canvas.style.display = 'none';
+            this.debugVisible = false;
         }
 
         // Render chat on tick if dirty
@@ -105,13 +106,60 @@ export default class IngameOverlay extends Gui {
         for (let i = 0; i < 9; i++) {
             let typeId = this.minecraft.player.inventory.getItemInSlot(i);
             if (typeId !== 0) {
+                let item = Item.getById(typeId);
+                if (item !== null) {
+                    this.drawItem(stack, item, x + i * 20 + 2, y + 3, 16, brightness);
+                    continue;
+                }
+
                 let block = Block.getById(typeId);
-                this.minecraft.itemRenderer.renderItemInGui("hotbar", i, block, Math.floor(x + i * 20 + 11), y + 11, brightness);
+                if (block !== null) {
+                    this.minecraft.itemRenderer.renderItemInGui("hotbar", i, block, Math.floor(x + i * 20 + 11), y + 11, brightness);
+                }
             }
         }
     }
 
-    renderLeftDebugOverlay(stack, filters = []) {
+    drawDebugOverlay(stack) {
+        let leftLines = this.buildLeftDebugLines();
+        let rightLines = this.buildRightDebugLines();
+
+        // Draw left lines
+        for (let i = 0; i < leftLines.length; i++) {
+            if (leftLines[i].length === 0) {
+                continue;
+            }
+
+            this.drawRect(stack,
+                1,
+                1 + FontRenderer.FONT_HEIGHT * i,
+                1 + this.getStringWidth(stack, leftLines[i]) + 1,
+                1 + FontRenderer.FONT_HEIGHT * i + FontRenderer.FONT_HEIGHT,
+                '#50505090'
+            );
+
+            this.drawString(stack, leftLines[i], 2, 2 + FontRenderer.FONT_HEIGHT * i, 0xffe0e0e0, false);
+        }
+
+        // Draw right lines
+        for (let i = 0; i < rightLines.length; i++) {
+            if (rightLines[i].length === 0) {
+                continue;
+            }
+
+            this.drawRect(stack,
+                this.window.width - this.getStringWidth(stack, rightLines[i]) - 3,
+                1 + FontRenderer.FONT_HEIGHT * i,
+                this.window.width - 1,
+                1 + FontRenderer.FONT_HEIGHT * i + FontRenderer.FONT_HEIGHT,
+                '#50505090'
+            );
+
+            this.drawRightString(stack, rightLines[i], this.window.width - 2, 2 + FontRenderer.FONT_HEIGHT * i, 0xffe0e0e0, false);
+        }
+    }
+
+    buildLeftDebugLines() {
         let world = this.minecraft.world;
         let player = this.minecraft.player;
         let worldRenderer = this.minecraft.worldRenderer;
@@ -188,7 +236,7 @@ export default class IngameOverlay extends Gui {
         let towards = "Towards " + (facing.isPositive() ? "positive" : "negative") + " " + (facing.isXAxis() ? "X" : "Z");
 
         let lines = [
-            "js-minecraft " + Minecraft.VERSION,
+            Minecraft.NAME + " " + Minecraft.VERSION,
             fps + " fps (" + chunkUpdates + " chunk updates) T: " + this.minecraft.maxFps,
             "C: " + visibleChunks + "/" + loadedChunks + " D: " + viewDistance + ", L: " + lightUpdates,
             "E: " + visibleEntities + "/" + entities + ", P: " + particles,
@@ -211,38 +259,10 @@ export default class IngameOverlay extends Gui {
             lines.push("Looking at: " + hit.x + " " + hit.y + " " + hit.z);
         }
 
-        // Draw lines
-        for (let i = 0; i < lines.length; i++) {
-            if (lines[i].length === 0 || filters.length !== 0 && !filters.includes(i)) {
-                continue;
-            }
-
-            // Clear the line
-            if (filters.length !== 0) {
-                stack.clearRect(
-                    1,
-                    1 + FontRenderer.FONT_HEIGHT * i,
-                    this.getStringWidth(stack, lines[i]) + 1,
-                    FontRenderer.FONT_HEIGHT
-                );
-            }
-
-            // Draw background
-            this.drawRect(stack,
-                1,
-                1 + FontRenderer.FONT_HEIGHT * i,
-                1 + this.getStringWidth(stack, lines[i]) + 1,
-                1 + FontRenderer.FONT_HEIGHT * i + FontRenderer.FONT_HEIGHT,
-                '#50505090'
-            );
-
-            // Draw line
-            this.drawString(stack, lines[i], 2, 2 + FontRenderer.FONT_HEIGHT * i, 0xffe0e0e0, false);
-        }
-
+        return lines;
     }
 
-    renderRightDebugOverlay(stack) {
+    buildRightDebugLines() {
         let memoryLimit = this.minecraft.window.getMemoryLimit();
         let memoryUsed = this.minecraft.window.getMemoryUsed();
         let memoryAllocated = this.minecraft.window.getMemoryAllocated();
@@ -261,24 +281,7 @@ export default class IngameOverlay extends Gui {
             this.window.getGPUName()
         ];
 
-        // Draw lines
-        for (let i = 0; i < lines.length; i++) {
-            if (lines[i].length === 0) {
-                continue;
-            }
-
-            // Draw background
-            this.drawRect(stack,
-                this.window.width - this.getStringWidth(stack, lines[i]) - 3,
-                1 + FontRenderer.FONT_HEIGHT * i,
-                this.window.width - 1,
-                1 + FontRenderer.FONT_HEIGHT * i + FontRenderer.FONT_HEIGHT,
-                '#50505090'
-            );
-
-            // Draw line
-            this.drawRightString(stack, lines[i], this.window.width - 2, 2 + FontRenderer.FONT_HEIGHT * i, 0xffe0e0e0, false);
-        }
+        return lines;
     }
 
     humanFileSize(bytesUsed, bytesMax) {

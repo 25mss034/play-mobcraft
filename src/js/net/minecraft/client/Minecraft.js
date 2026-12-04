@@ -7,6 +7,7 @@ import ItemRenderer from "./render/gui/ItemRenderer.js";
 import IngameOverlay from "./gui/overlay/IngameOverlay.js";
 import SoundManager from "./sound/SoundManager.js";
 import Block from "./world/block/Block.js";
+import {ItemRegistry} from "./item/ItemRegistry.js";
 import BoundingBox from "../util/BoundingBox.js";
 import {BlockRegistry} from "./world/block/BlockRegistry.js";
 import FontRenderer from "./render/gui/FontRenderer.js";
@@ -26,8 +27,13 @@ import PlayerControllerMultiplayer from "./network/controller/PlayerControllerMu
 
 export default class Minecraft {
 
+    static NAME = "Mobcraft"
     static VERSION = "1.1.8"
-    static URL_GITHUB = "https://github.com/labystudio/js-minecraft";
+    static URL_GITHUB = "https://github.com/25mss034-creator/play-mobcraft";
+
+    // Global multiplayer server, reachable from the main menu
+    static GLOBAL_SERVER_NAME = "Mobcraft Global";
+    static GLOBAL_SERVER_ADDRESS = "server.labystudio.de";
     static PROTOCOL_VERSION = 47; //758;
 
     // TODO Add to settings
@@ -81,8 +87,9 @@ export default class Minecraft {
         this.frames = 0;
         this.lastTime = Date.now();
 
-        // Create all blocks
+        // Create all blocks and items
         BlockRegistry.create();
+        ItemRegistry.create();
 
         this.itemRenderer.initialize();
 
@@ -432,11 +439,13 @@ export default class Minecraft {
                     // Don't place blocks if the player is standing there
                     if (!placedBoundingBox.intersects(this.player.boundingBox)) {
                         let typeId = this.player.inventory.getItemInSelectedSlot();
+                        let block = Block.getById(typeId);
 
                         // Get previous block
                         let prevTypeId = this.world.getBlockAt(x, y, z);
 
-                        if (typeId !== 0 && prevTypeId !== typeId) {
+                        // Items can not be placed in the world
+                        if (block !== null && typeId !== 0 && prevTypeId !== typeId) {
                             // Place block
                             this.world.setBlockAt(x, y, z, typeId);
 
@@ -444,7 +453,6 @@ export default class Minecraft {
                             this.player.swingArm();
 
                             // Handle block abilities
-                            let block = Block.getById(typeId);
                             block.onBlockPlaced(this.world, x, y, z, hitResult.face);
 
                             // Play sound

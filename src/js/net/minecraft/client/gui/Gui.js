@@ -52,6 +52,13 @@ export default class Gui {
         Gui.drawSprite(stack, texture, spriteX, spriteY, spriteWidth, spriteHeight, x, y, width, height, alpha);
     }
 
+    drawItem(stack, item, x, y, size = 16, alpha = 1.0) {
+        let slot = item.getTextureSlot();
+        let spriteX = (slot % 16) * 16;
+        let spriteY = Math.floor(slot / 16) * 16;
+        this.drawSprite(stack, this.getTexture("gui/items.png"), spriteX, spriteY, 16, 16, x, y, size, size, alpha);
+    }
+
     drawBackground(stack, texture, width, height, scale = 2) {
         let pattern = stack.createPattern(texture, "repeat");
         stack.save();

@@ -18,6 +18,9 @@ export default class FontRenderer {
         this.isSafari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
         this.texture = minecraft.resources["gui/font.png"];
 
+        // Cached font atlases for every used color
+        this.tintedFonts = new Map();
+
         let bitMap = this.createBitMap(this.texture);
 
         // Calculate character width
@@ -61,12 +64,8 @@ export default class FontRenderer {
     drawStringRaw(stack, string, x, y, color = -1, isShadow = false) {
         stack.save();
 
-        // Set color
-        if (color !== -1 || isShadow) {
-            this.setColor(stack, color, isShadow);
-        }
-
         let alpha = ((color & 0xFF000000) >>> 24) / 255;
+        let currentColor = this.getShadedColor(color === -1 ? 0xFFFFFF : color & 0xFFFFFF, isShadow);
 
         // For each character
         for (let i = 0; i < string.length; i++) {
@@ -76,11 +75,8 @@ export default class FontRenderer {
 
             // Handle color codes if character is &
             if (character === FontRenderer.COLOR_PREFIX && i !== string.length - 1) {
-                // Get the next character
-                let nextCharacter = string[i + 1];
-
-                // Change color of string
-                this.setColor(stack, this.getColorOfCharacter(nextCharacter), isShadow);
+                // Change color of the remaining string
+                currentColor = this.getShadedColor(this.getColorOfCharacter(string[i + 1]), isShadow);
 
                 // Skip the color code for rendering
                 i += 1;
@@ -91,10 +87,10 @@ export default class FontRenderer {
             let textureOffsetX = index % FontRenderer.BITMAP_SIZE * FontRenderer.FIELD_SIZE;
             let textureOffsetY = Math.floor(index / FontRenderer.BITMAP_SIZE) * FontRenderer.FIELD_SIZE;
 
-            // Draw character
+            // Draw character with the tinted font atlas of this color
             Gui.drawSprite(
                 stack,
-                this.texture,
+                this.getColoredFont(currentColor),
                 textureOffsetX, textureOffsetY,
                 FontRenderer.FIELD_SIZE, FontRenderer.FIELD_SIZE,
                 Math.floor(x), Math.floor(y),
@@ -107,6 +103,32 @@ export default class FontRenderer {
         }
 
         stack.restore();
+    }
+
+    getShadedColor(color, isShadow = false) {
+        return isShadow ? (color & 0xFCFCFC) >> 2 : color;
+    }
+
+    getColoredFont(color) {
+        let key = color & 0xFFFFFF;
+        let cached = this.tintedFonts.get(key);
+        if (typeof cached !== "undefined") {
+            return cached;
+        }
+
+        // Tint the white font texture once instead of filtering the canvas per character
+        let canvas = document.createElement('canvas');
+        canvas.width = this.texture.width;
+        canvas.height = this.texture.height;
+
+        let context = canvas.getContext('2d');
+        context.drawImage(this.texture, 0, 0);
+        context.globalCompositeOperation = 'source-in';
+        context.fillStyle = 'rgb(' + ((key >> 16) & 0xFF) + ',' + ((key >> 8) & 0xFF) + ',' + (key & 0xFF) + ')';
+        context.fillRect(0, 0, canvas.width, canvas.height);
+
+        this.tintedFonts.set(key, canvas);
+        return canvas;
     }
 
     getColorOfCharacter(character) {
@@ -146,34 +168,6 @@ export default class FontRenderer {
         canvas.height = img.height;
         canvas.getContext('2d').drawImage(img, 0, 0, img.width, img.height);
         return canvas.getContext('2d').getImageData(0, 0, img.width, img.height).data;
-    }
-
-    setColor(stack, color, isShadow = false) {
-        if (isShadow) {
-            color = (color & 0xFCFCFC) >> 2;
-        }
-
-        let r = (color & 0xFF0000) >> 16;
-        let g = (color & 0x00FF00) >> 8;
-        let b = (color & 0x0000FF);
-        let hsv = MathHelper.rgb2hsv(r, g, b);
-        let hue = hsv[0] + 270;
-        let saturation = hsv[1];
-        let brightness = hsv[2] / 255 * 100;
-
-        // TODO fix colors
-        let saturate1 = saturation * 1000;
-        let saturate2 = saturation * 5000;
-        let saturate3 = saturation * 100;
-
-        if (!this.isSafari) { // TODO Fix filter on Safari
-            stack.filter = "sepia()"
-                + " saturate(" + saturate1 + "%)"
-                + " hue-rotate(" + hue + "deg)"
-                + " saturate(" + saturate2 + "%)"
-                + " brightness(" + brightness + "%)"
-                + " saturate(" + saturate3 + "%)";
-        }
     }
 
     listFormattedStringToWidth(text, wrapWidth) {

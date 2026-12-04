@@ -21,6 +21,7 @@ export default class GameWindow {
         this.mouseInsideWindow = false;
 
         this.mouseDownInterval = null;
+        this.gpuName = null;
         this.focusState = FocusStateType.EXITED;
         this.lastIngameSwitchTime = 0;
 
@@ -56,9 +57,19 @@ export default class GameWindow {
         this.canvasPlayerList = document.createElement('canvas');
         this.canvasItems = document.createElement('canvas');
 
+        // The debug overlay is hidden until it gets enabled
+        this.canvasDebug.style.display = 'none';
+
         // Create canvas renderer
         this.canvas = document.createElement('canvas');
+
+        // The world, item, chat and debug canvases are kept in the DOM, so the browser composites
+        // them directly instead of copying them into the 2D context every frame
+        this.wrapper.appendChild(this.canvasWorld);
         this.wrapper.appendChild(this.canvas);
+        this.wrapper.appendChild(this.canvasItems);
+        this.wrapper.appendChild(this.canvasChat);
+        this.wrapper.appendChild(this.canvasDebug);
     }
 
     registerDesktopListeners() {
@@ -509,9 +520,17 @@ export default class GameWindow {
     }
 
     getGPUName() {
-        let gl = this.canvasWorld.getContext("webgl2");
-        const debugInfo = gl.getExtension('WEBGL_debug_renderer_info');
-        return gl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL);
+        // The renderer name never changes, and querying it stalls the GPU
+        if (this.gpuName === null) {
+            let gl = this.canvasWorld.getContext("webgl2") || this.canvasWorld.getContext("webgl");
+            if (gl === null) {
+                this.gpuName = "Unknown";
+            } else {
+                const debugInfo = gl.getExtension('WEBGL_debug_renderer_info');
+                this.gpuName = debugInfo === null ? gl.getParameter(gl.RENDERER) : gl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL);
+            }
+        }
+        return this.gpuName;
     }
 
     openUrl(url, newTab) {

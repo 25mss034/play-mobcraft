@@ -1,5 +1,6 @@
 import GuiScreen from "../GuiScreen.js";
 import Block from "../../world/block/Block.js";
+import Item from "../../item/Item.js";
 
 export default class GuiContainer extends GuiScreen {
 
@@ -43,16 +44,21 @@ export default class GuiContainer extends GuiScreen {
         let inventoryPlayer = this.minecraft.player.inventory;
         let typeId = inventoryPlayer.itemInCursor;
         if (typeId !== null && typeId !== 0) {
-            let block = Block.getById(typeId);
-            this.minecraft.itemRenderer.zIndex = 10;
-            this.minecraft.itemRenderer.renderItemInGui(
-                "inventory",
-                "cursor",
-                block,
-                mouseX,
-                mouseY
-            );
-            this.minecraft.itemRenderer.zIndex = 0;
+            let item = Item.getById(typeId);
+            if (item !== null) {
+                this.drawItem(stack, item, mouseX - 8, mouseY - 8, 16);
+            } else {
+                let block = Block.getById(typeId);
+                this.minecraft.itemRenderer.zIndex = 10;
+                this.minecraft.itemRenderer.renderItemInGui(
+                    "inventory",
+                    "cursor",
+                    block,
+                    mouseX,
+                    mouseY
+                );
+                this.minecraft.itemRenderer.zIndex = 0;
+            }
         } else {
             this.minecraft.itemRenderer.destroy("inventory", "cursor");
         }
@@ -94,15 +100,22 @@ export default class GuiContainer extends GuiScreen {
 
         // Render item
         if (typeId !== null && typeId !== 0) {
-            let block = Block.getById(typeId);
-            this.minecraft.itemRenderer.renderItemInGui(
-                "inventory",
-                inventory.name + ":" + slot.index,
-                block,
-                x + 8,
-                y + 8,
-                isMouseOver ? 1.5 : 1
-            );
+            let item = Item.getById(typeId);
+            if (item !== null) {
+                this.drawItem(stack, item, x, y, 16);
+            } else {
+                let block = Block.getById(typeId);
+                if (block !== null) {
+                    this.minecraft.itemRenderer.renderItemInGui(
+                        "inventory",
+                        inventory.name + ":" + slot.index,
+                        block,
+                        x + 8,
+                        y + 8,
+                        isMouseOver ? 1.5 : 1
+                    );
+                }
+            }
         }
 
         // Hover rectangle

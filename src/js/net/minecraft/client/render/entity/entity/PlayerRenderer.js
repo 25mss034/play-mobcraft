@@ -1,6 +1,7 @@
 import ModelPlayer from "../../model/model/ModelPlayer.js";
 import EntityRenderer from "../EntityRenderer.js";
 import Block from "../../../world/block/Block.js";
+import Item from "../../../item/Item.js";
 import * as THREE from "../../../../../../../../libraries/three.module.js";
 
 export default class PlayerRenderer extends EntityRenderer {
@@ -36,22 +37,22 @@ export default class PlayerRenderer extends EntityRenderer {
             this.firstPersonGroup.add(itemGroup);
 
             // Render item in hand in first person
-            let block = Block.getById(itemId);
-            this.worldRenderer.blockRenderer.renderBlockInFirstPerson(itemGroup, block, entity.getEntityBrightness());
+            this.renderItemInHand(itemGroup, itemId, entity.getEntityBrightness(), true);
 
             // Copy material and update depth test of the item to render it always in front
-            let mesh = itemGroup.children[0];
-            mesh.material = mesh.material.clone();
-            mesh.material.depthTest = false;
+            if (itemGroup.children.length > 0) {
+                let mesh = itemGroup.children[0];
+                mesh.material = mesh.material.clone();
+                mesh.material.depthTest = false;
+            }
         } else {
             this.tessellator.bindTexture(this.textureCharacter);
             super.rebuild(entity);
 
             // Render item in hand in third person
             if (hasItem) {
-                let block = Block.getById(itemId);
                 let group = this.model.rightArm.bone;
-                this.worldRenderer.blockRenderer.renderBlockInHandThirdPerson(group, block, entity.getEntityBrightness());
+                this.renderItemInHand(group, itemId, entity.getEntityBrightness(), false);
             }
 
             // Create first person right hand and attach it to the holder
@@ -63,6 +64,31 @@ export default class PlayerRenderer extends EntityRenderer {
             let mesh = this.handModel.bone.children[0];
             mesh.material = mesh.material.clone();
             mesh.material.depthTest = false;
+        }
+    }
+
+    renderItemInHand(group, typeId, brightness, firstPerson) {
+        let blockRenderer = this.worldRenderer.blockRenderer;
+        let item = Item.getById(typeId);
+
+        if (item !== null) {
+            if (firstPerson) {
+                blockRenderer.renderItemInFirstPerson(group, item, brightness);
+            } else {
+                blockRenderer.renderItemInHandThirdPerson(group, item, brightness);
+            }
+            return;
+        }
+
+        let block = Block.getById(typeId);
+        if (block === null) {
+            return;
+        }
+
+        if (firstPerson) {
+            blockRenderer.renderBlockInFirstPerson(group, block, brightness);
+        } else {
+            blockRenderer.renderBlockInHandThirdPerson(group, block, brightness);
         }
     }
 

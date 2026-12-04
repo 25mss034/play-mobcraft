@@ -7,6 +7,7 @@ import MathHelper from "../../../util/MathHelper.js";
 import Minecraft from "../../Minecraft.js";
 import GuiCreateWorld from "./GuiCreateWorld.js";
 import GuiDirectConnect from "./GuiDirectConnect.js";
+import GuiConnecting from "./GuiConnecting.js";
 
 export default class GuiMainMenu extends GuiScreen {
 
@@ -14,12 +15,11 @@ export default class GuiMainMenu extends GuiScreen {
         super();
 
         this.panoramaTimer = 0;
-        this.splashText = "Minecraft written in JavaScript!";
+        this.splashText = "Mobcraft written in JavaScript!";
     }
 
     init() {
         super.init();
-        this.textureLogo = this.getTexture("gui/title/minecraft.png");
 
         let y = this.height / 4 + 48;
 
@@ -29,9 +29,9 @@ export default class GuiMainMenu extends GuiScreen {
         this.buttonList.push(new GuiButton("Multiplayer", this.width / 2 - 100, y + 24, 200, 20, () => {
             this.minecraft.displayScreen(new GuiDirectConnect(this));
         }));
-        this.buttonList.push(new GuiButton("Minecraft Realms", this.width / 2 - 100, y + 24 * 2, 200, 20, () => {
-
-        }).setEnabled(false));
+        this.buttonList.push(new GuiButton(Minecraft.GLOBAL_SERVER_NAME, this.width / 2 - 100, y + 24 * 2, 200, 20, () => {
+            this.minecraft.displayScreen(new GuiConnecting(this, Minecraft.GLOBAL_SERVER_ADDRESS));
+        }));
         this.buttonList.push(new GuiButton("Options...", this.width / 2 - 100, y + 72 + 12, 98, 20, () => {
             this.minecraft.displayScreen(new GuiOptions(this));
         }));
@@ -66,11 +66,11 @@ export default class GuiMainMenu extends GuiScreen {
         this.drawLogo(stack, x, y);
 
         // Draw version
-        this.drawString(stack, "js-minecraft " + Minecraft.VERSION, 2, this.height - 10, 0xFFFFFFff);
+        this.drawString(stack, Minecraft.NAME.toLowerCase() + " " + Minecraft.VERSION, 2, this.height - 10, 0xFFFFFFff);
 
         // Draw copyright
         let mouseOver = mouseX > this.width / 2 + 70 && mouseY > this.height - 20;
-        this.drawRightString(stack, "GitHub @LabyStudio/js-minecraft", this.width - 2, this.height - 10, mouseOver ? 0xFF00FFFF : 0xFFFFFFff);
+        this.drawRightString(stack, "GitHub @" + Minecraft.URL_GITHUB.split("github.com/")[1], this.width - 2, this.height - 10, mouseOver ? 0xFF00FFFF : 0xFFFFFFff);
 
         // Draw buttons
         super.drawScreen(stack, mouseX, mouseY, partialTicks);
@@ -84,8 +84,12 @@ export default class GuiMainMenu extends GuiScreen {
     }
 
     drawLogo(stack, x, y) {
-        this.drawSprite(stack, this.textureLogo, 0, 0, 155, 44, x, y, 155, 44);
-        this.drawSprite(stack, this.textureLogo, 0, 45, 155, 44, x + 155, y, 155, 44);
+        // Drawn with the game font so the logo follows the game name
+        stack.save();
+        stack.translate(this.width / 2, y + 20);
+        stack.scale(3, 3, 1);
+        this.drawCenteredString(stack, Minecraft.NAME.toUpperCase(), 0, 0, 0xFFFFFFff);
+        stack.restore();
     }
 
     drawSplash(stack) {
@@ -159,18 +163,9 @@ export default class GuiMainMenu extends GuiScreen {
         this.camera = new THREE.PerspectiveCamera(120, 1, 0.1, 1);
         this.camera.rotation.order = 'ZYX';
 
-        // Apply blur
-        let style = this.minecraft.window.canvas.style;
-        style.backdropFilter = "blur(10px)";
-        style.webkitBackdropFilter = "blur(10px)";
-        this.minecraft.window.wrapper.insertBefore(this.minecraft.window.canvasWorld, this.minecraft.window.canvas);
     }
 
     onClose() {
-        // Remove blur
-        let style = this.minecraft.window.canvas.style;
-        style.backdropFilter = "";
-        style.webkitBackdropFilter = "";
-        this.minecraft.window.wrapper.removeChild(this.minecraft.window.canvasWorld);
+
     }
 }

@@ -2,6 +2,7 @@ import Container from "../Container.js";
 import GuiContainerCreative from "../../gui/screens/container/GuiContainerCreative.js";
 import Slot from "../Slot.js";
 import Block from "../../world/block/Block.js";
+import Item from "../../item/Item.js";
 import InventoryPlayer from "../inventory/InventoryPlayer.js";
 
 export default class ContainerCreative extends Container {
@@ -73,6 +74,10 @@ export default class ContainerCreative extends Container {
     initItems() {
         Block.blocks.forEach((block) => {
             this.itemList.push(block.getId());
+        });
+
+        Item.items.forEach((item) => {
+            this.itemList.push(item.getId());
         });
     }
 }
