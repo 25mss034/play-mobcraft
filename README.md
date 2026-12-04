@@ -1,6 +1,6 @@
 # Mobcraft - Minecraft recode in JavaScript
 
-Play the latest build: https://25mss034-creator.github.io/play-mobcraft/<br>
+Play the latest build: https://25mss034.github.io/play-mobcraft/<br>
 
 This is a sandbox that provides all basic features of Minecraft.<br>
 The main purpose of this project is to understand the render and physics engine of Minecraft.<br>

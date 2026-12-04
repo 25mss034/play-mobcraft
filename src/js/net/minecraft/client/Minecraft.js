@@ -29,7 +29,7 @@ export default class Minecraft {
 
     static NAME = "Mobcraft"
     static VERSION = "1.1.8"
-    static URL_GITHUB = "https://github.com/25mss034-creator/play-mobcraft";
+    static URL_GITHUB = "https://github.com/25mss034/play-mobcraft";
 
     // Global multiplayer server, reachable from the main menu
     static GLOBAL_SERVER_NAME = "Mobcraft Global";
